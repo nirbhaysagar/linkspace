@@ -1,0 +1,89 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// NextAuth.js required models - these handle authentication data
+model User {
+  id            String    @id @default(cuid())  // Unique user ID
+  name          String?                         // Display name
+  email         String?   @unique               // Email (unique constraint)
+  emailVerified DateTime?                       // Email verification timestamp
+  image         String?                         // Profile picture URL
+  
+  // Custom field for public username
+  username      String?   @unique               // Public URL handle (e.g., "john-doe")
+  
+  // NextAuth.js relations
+  accounts      Account[]                       // OAuth provider accounts
+  sessions      Session[]                       // Active sessions
+  
+  // Custom relation - one user has many links
+  links         Link[]                          // User's personal links
+  
+  @@map("users")  // Maps to "users" table in database
+}
+
+// OAuth account information (Google, GitHub, etc.)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  // Foreign key to User
+  type              String  // "oauth" or "email"
+  provider          String  // "google", "github", etc.
+  providerAccountId String  // ID from the provider
+  refresh_token     String? // OAuth refresh token
+  access_token      String? // OAuth access token
+  expires_at        Int?    // Token expiration timestamp
+  token_type        String? // Usually "Bearer"
+  scope             String? // OAuth scopes
+  id_token          String? // OpenID Connect token
+  session_state     String? // Session state
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([provider, providerAccountId])  // One account per provider per user
+  @@map("accounts")
+}
+
+// User session management
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique  // Unique session identifier
+  userId       String             // Foreign key to User
+  expires      DateTime           // Session expiration
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("sessions")
+}
+
+// Email verification tokens
+model VerificationToken {
+  identifier String   // Email or phone number
+  token      String   @unique  // Verification token
+  expires    DateTime           // Token expiration
+  
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Custom model - User's personal links
+model Link {
+  id        String   @id @default(cuid())  // Unique link ID
+  title     String                         // Display title (e.g., "My GitHub")
+  url       String                         // Actual URL (e.g., "https://github.com/username")
+  createdAt DateTime @default(now())       // When link was created
+  
+  // Foreign key to User - which user owns this link
+  userId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Database index for faster queries by userId
+  @@index([userId])
+  @@map("links")
+}
